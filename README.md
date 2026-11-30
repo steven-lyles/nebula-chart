@@ -143,6 +143,6 @@ The chart went through several versions before this one. They are recorded here 
 
 ## License
 
-MIT
+[MIT License](LICENSE)
 
 <div align="center"> <img src="steven-lyles-ventures-footer-900-1.png" width="225"> </div>
