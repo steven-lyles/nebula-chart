@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nebula Murmuration Chart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm night-sky instrument; the data is the only bright thing.
+   IDEA: a murmuration of starlings at dusk, flocking where the detections are.
+   PICTURE: the live swarm chart, large, at the top.
+   COLOUR and TYPE: deep night ink ground, colour only from the categories; Manrope.
+   LAYOUT: chart left, controls and live feed right; stacks below 900px. */
+:root{color-scheme:dark;--bg:#0B0E1A;--panel:#121629;--line:#262c48;--ink:#E8EBF7;--mute:#8A93B8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.lede{color:var(--mute);margin:0;max-width:70ch}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+.fig{position:relative;aspect-ratio:1;width:100%;max-width:760px;justify-self:center}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.side{display:grid;gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:800}
+.scenes{display:grid;gap:6px}
+.scenes button,.row button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px;text-align:left;cursor:pointer}
+.scenes button[aria-pressed=true]{background:#232a4d;border-color:#5b66a8}
+button:focus-visible,input:focus-visible{outline:2px solid #9aa6ff;outline-offset:2px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-bottom:10px;font-size:14px}
+.ctl input{grid-column:1/-1;width:100%;accent-color:#9aa6ff;height:24px}
+.ctl output{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{text-align:center;flex:1}
+.feed{list-style:none;margin:0;padding:0;font-size:14px;font-variant-numeric:tabular-nums}
+.feed li{display:grid;grid-template-columns:14px 1fr auto auto;gap:10px;align-items:center;padding:3px 0;border-bottom:1px solid #1b2038}
+.feed .chip{width:12px;height:12px;border-radius:3px}
+.feed .num{color:var(--mute);text-align:right;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.legend{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+.legend b{color:var(--ink);font-weight:600}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.fig::after{content:"Motion reduced: swarm movement is slowed."; position:absolute;bottom:4px;left:4px;font-size:13px;color:var(--mute)}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Nebula chart: murmuration prototype</h1>
+  <p class="lede">Each detected image region adds a wedge reaching out to its probability, widened by its ± margin and filled back to the centre. A flock of particles crowds wherever the wedges stack up and thins where they don't. Each particle takes the colour of the spot it's flying over.</p>
+</div>
+<div class="band main">
+  <div class="fig" id="fig">
+    <canvas id="base"></canvas>
+    <canvas id="heat"></canvas>
+    <canvas id="swarm"></canvas>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h2>Simulated video scene</h2>
+      <div class="scenes" id="scenes"></div>
+      <p class="note">Simulated detection stream. 78% of regions come from the objects in the scene, the rest are weak background guesses.</p>
+    </div>
+    <div class="card">
+      <h2>Tuning</h2>
+      <label class="ctl">Fade half-life<output id="o-half"></output><input id="half" type="range" min="0.3" max="6" step="0.1" value="1.0"></label>
+      <label class="ctl">Regions per second<output id="o-rate"></output><input id="rate" type="range" min="5" max="150" step="1" value="40"></label>
+      <label class="ctl">Opacity per wedge<output id="o-weight"></output><input id="weight" type="range" min="0.05" max="0.6" step="0.01" value="0.25"></label>
+      <label class="ctl">Particles<output id="o-count"></output><input id="count" type="range" min="1000" max="15000" step="500" value="6000"></label>
+      <label class="ctl">Swarm motion<output id="o-swarm"></output><input id="swarmAmt" type="range" min="0" max="1" step="0.05" value="0.45"></label>
+      <label class="ctl">Trail length<output id="o-trail"></output><input id="trail" type="range" min="0" max="0.9" step="0.05" value="0.55"></label>
+      <label class="check"><input type="checkbox" id="heatOn"> Show density map underneath</label>
+      <div class="row">
+        <button id="pause">Pause</button>
+        <button id="clear">Clear</button>
+        <button id="copy">Copy SVG</button>
+        <button id="dl">Download SVG</button>
+      </div>
+      <p class="note" id="copyNote">Copy or download the current frame as an SVG for Illustrator.</p>
+    </div>
+    <div class="card">
+      <h2>Latest regions</h2>
+      <ul class="feed" id="feed"></ul>
+    </div>
+    <div class="card legend">
+      <div><b>Distance out</b>: probability (outer ring = 100%)</div>
+      <div><b>Wedge width</b>: ± margin (± 50% reaches halfway to the next axis)</div>
+      <div><b>Flock density</b>: stacked wedges, each about 25% opaque</div>
+      <div><b>Fading</b>: old regions fade out over the half-life</div>
+    </div>
+  </div>
+</div>
+<script>
+// Nebula murmuration chart: simulation core (no DOM). Shared by the page and the SVG exporter.
+const NebulaSim = (function () {
+  const TAU = Math.PI * 2;
+  const CATS = [
+    { name: 'Yellow', hue: 52 }, { name: 'Orange', hue: 28 }, { name: 'Red', hue: 355 },
+    { name: 'Purple', hue: 285 }, { name: 'Blue', hue: 218 }, { name: 'Green', hue: 140 }];
+
+  // Simulated video scenes: objects in frame (category index, mean probability, mean ± spread).
+  const SCENES = [
+    { id: 'yr', label: 'Yellow + Red objects', objs: [{ c: 0, p: 0.80, s: 0.06 }, { c: 2, p: 0.68, s: 0.10 }] },
+    { id: 'g', label: 'Green, partly hidden', objs: [{ c: 5, p: 0.58, s: 0.24 }] },
+    { id: 'bp', label: 'Blue + Purple objects', objs: [{ c: 4, p: 0.88, s: 0.04 }, { c: 3, p: 0.52, s: 0.16 }] },
+    { id: 'none', label: 'Nothing found (noise only)', objs: [] },
+    { id: 'max', label: 'Test: 100% Yellow, ± 0%', objs: [{ c: 0, p: 1, s: 0 }], pure: true },
+  ];
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function hsl2rgb(h, s, l) {
+    h = (((h % 360) + 360) % 360) / 360;
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = t => { t = ((t % 1) + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
+  }
+  const smooth = t => t * t * (3 - 2 * t);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function create(o = {}) {
+    const rng = o.rng || Math.random;
+    const cats = o.cats || CATS, N = cats.length, SEG = TAU / N;
+    const AB = o.angleBins || 360, RB = o.radiusBins || 90, bw = TAU / AB;
+    const CENTER_BIAS = o.centerBias ?? 8;
+    const field = new Float32Array(AB * RB);   // accumulated (decaying) wedge count per polar cell
+    const alpha = new Float32Array(AB * RB);   // 1 - (1 - weight)^count  -> stacked opacity
+    const condCDF = new Float32Array(AB * RB); // radial CDF per angle bin (area weighted)
+    const angCDF = new Float64Array(AB + 1);   // angular marginal CDF
+
+    // Colour by angle: pure hue on each axis, smoothstep through analogous hues to the neighbour.
+    const lut = [];
+    for (let b = 0; b < AB; b++) {
+      const th = b * bw, i = Math.floor(th / SEG + 1e-9) % N, j = (i + 1) % N;
+      const t = smooth((th - i * SEG) / SEG);
+      const d = ((cats[j].hue - cats[i].hue + 540) % 360) - 180;
+      lut.push(hsl2rgb(cats[i].hue + d * t, 0.95, 0.58));
+    }
+
+    const S = {
+      cats, N, SEG, AB, RB, bw, field, alpha, lut, mass: 0, t: 0,
+      params: { halfLife: 1.0, weight: 0.25, swarm: 0.45 },
+      particles: [],
+    };
+
+    // One detection = one wedge: radius = probability, half-angle = spread/0.5 * (SEG/2), filled to centre.
+    S.add = (c, p, s) => {
+      p = clamp(p, 0, 1); s = clamp(s, 0, 0.5);
+      const half = Math.max(s * SEG, bw * 0.5);
+      const ctr = c * SEG, lo = ctr - half, hi = ctr + half;
+      const b0 = Math.round(lo / bw), b1 = Math.round(hi / bw);
+      const rEdge = p * RB, rFull = Math.floor(rEdge), rFrac = rEdge - rFull;
+      for (let b = b0; b <= b1; b++) {
+        const cov = (Math.min(hi, (b + 0.5) * bw) - Math.max(lo, (b - 0.5) * bw)) / bw;
+        if (cov <= 0) continue;
+        const base = (((b % AB) + AB) % AB) * RB;
+        for (let r = 0; r < rFull; r++) field[base + r] += cov;
+        if (rFull < RB && rFrac > 0) field[base + rFull] += cov * rFrac;
+      }
+    };
+
+    S.setParticleCount = (n) => {
+      const P = S.particles;
+      while (P.length < n) {
+        const a = rng() * TAU, r = Math.sqrt(rng()) * 0.9;
+        P.push({ u1: rng(), u2: rng(), x: r * Math.sin(a), y: -r * Math.cos(a), vx: 0, vy: 0, tx: 0, ty: 0, a: 0, k: 0 });
+      }
+      P.length = n;
+    };
+
+    function sampleAngle(u) {
+      const target = u * angCDF[AB];
+      let lo = 0, hi = AB - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (angCDF[m] <= target) lo = m; else hi = m - 1; }
+      const span = angCDF[lo + 1] - angCDF[lo];
+      return { b: lo, th: (lo - 0.5 + (span > 0 ? (target - angCDF[lo]) / span : 0.5)) * bw };
+    }
+    function sampleRadius(b, u) {
+      const base = b * RB, total = condCDF[base + RB - 1];
+      if (total <= 0) return 0;
+      const target = u * total;
+      let lo = 0, hi = RB - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (condCDF[base + m] < target) lo = m + 1; else hi = m; }
+      const prev = lo ? condCDF[base + lo - 1] : 0, span = condCDF[base + lo] - prev;
+      return (lo + (span > 0 ? (target - prev) / span : 0.5)) / RB;
+    }
+
+    S.step = (dt) => {
+      const P = S.params;
+      S.t += dt;
+      const decay = Math.pow(0.5, dt / P.halfLife), lk = Math.log(1 - P.weight);
+      for (let b = 0; b < AB; b++) {
+        const base = b * RB; let acc = 0;
+        for (let r = 0; r < RB; r++) {
+          const k = base + r;
+          field[k] *= decay;
+          const a = 1 - Math.exp(lk * field[k]);
+          alpha[k] = a;
+          acc += a * (r + 0.5 + CENTER_BIAS); // cell area grows with radius (+ small bias so the hub isn't empty)
+          condCDF[k] = acc;
+        }
+        angCDF[b + 1] = angCDF[b] + acc;
+      }
+      S.mass = angCDF[AB];
+      const has = S.mass > 1e-3, sw = P.swarm, t = S.t;
+      const K = 22, D = 8.5, F = 1.3 * sw;
+      for (const p of S.particles) {
+        // quantiles wander slowly -> birds drift through the flock
+        p.u1 = (p.u1 + (rng() - 0.5) * 0.006 * sw + 1) % 1;
+        p.u2 = clamp(p.u2 + (rng() - 0.5) * 0.02 * sw, 0.001, 0.999);
+        if (has) {
+          const A = sampleAngle(p.u1), rho = sampleRadius(A.b, p.u2);
+          p.tx = rho * Math.sin(A.th); p.ty = -rho * Math.cos(A.th);
+        }
+        // shared flow field -> neighbours turn together (murmuration ripples)
+        const phi = 2.4 * (Math.sin(p.x * 9.3 + t * 0.9) + Math.cos(p.y * 8.1 - t * 0.7) + Math.sin((p.x - p.y) * 5.7 + t * 1.1));
+        p.vx += (K * (p.tx - p.x) - D * p.vx + F * Math.cos(phi)) * dt;
+        p.vy += (K * (p.ty - p.y) - D * p.vy + F * Math.sin(phi)) * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        // colour + visibility from the cell the bird is flying over
+        let th = Math.atan2(p.x, -p.y); if (th < 0) th += TAU;
+        const b = Math.round(th / bw) % AB, r = Math.min(RB - 1, Math.floor(Math.hypot(p.x, p.y) * RB));
+        p.k = b;
+        const target = has ? 0.2 + 0.8 * alpha[b * RB + r] : 0;
+        p.a += (target - p.a) * Math.min(1, dt * 6);
+      }
+    };
+    return S;
+  }
+
+  // Simulated detection stream: one record per detected image region.
+  function createStream(S, rng = Math.random) {
+    const gauss = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(TAU * rng());
+    const st = { scene: SCENES[0], rate: 40, auto: true, sceneTime: 0, acc: 0, recent: [] };
+    st.setScene = (id) => { st.scene = SCENES.find(s => s.id === id) || SCENES[0]; st.sceneTime = 0; };
+    st.tick = (dt) => {
+      st.sceneTime += dt;
+      if (st.auto && st.sceneTime > 7) {
+        const cyc = SCENES.filter(s => !s.pure), i = cyc.indexOf(st.scene);
+        st.setScene(cyc[(i + 1) % cyc.length].id);
+      }
+      st.acc += dt * st.rate;
+      while (st.acc >= 1) {
+        st.acc -= 1;
+        const sc = st.scene; let d;
+        if (sc.pure) d = { c: sc.objs[0].c, p: sc.objs[0].p, s: sc.objs[0].s };
+        else if (sc.objs.length && rng() < 0.78) {
+          const o = sc.objs[Math.floor(rng() * sc.objs.length)];
+          d = { c: o.c, p: clamp(o.p + gauss() * 0.06, 0.02, 1), s: clamp(o.s + gauss() * 0.03, 0, 0.5) };
+        } else {   // background regions: weak, uncertain guesses
+          d = { c: Math.floor(rng() * S.N), p: 0.05 + rng() * 0.3, s: 0.2 + rng() * 0.3 };
+        }
+        S.add(d.c, d.p, d.s);
+        st.recent.unshift(d); if (st.recent.length > 8) st.recent.pop();
+      }
+    };
+    return st;
+  }
+
+  // Static vector snapshot (no trails) for Illustrator.
+  function toSVG(S, size = 1000) {
+    const cx = size / 2, cy = size / 2, R = size * 0.38, f = v => v.toFixed(1);
+    const o = [`<?xml version="1.0" encoding="UTF-8"?>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`,
+      `<g id="Background"><rect width="${size}" height="${size}" fill="#0B0E1A"/></g>`,
+      `<g id="Grid" fill="none" stroke="#8A93B8">`];
+    for (const q of [0.25, 0.5, 0.75, 1]) o.push(`<circle cx="${cx}" cy="${cy}" r="${f(R * q)}" stroke-opacity="${q === 1 ? 0.35 : 0.15}"/>`);
+    S.cats.forEach((c, i) => {
+      const a = i * S.SEG, [r, g, b] = S.lut[Math.round(a / S.bw) % S.AB];
+      o.push(`<line x1="${cx}" y1="${cy}" x2="${f(cx + R * Math.sin(a))}" y2="${f(cy - R * Math.cos(a))}" stroke="rgb(${r},${g},${b})" stroke-opacity="0.3"/>`);
+    });
+    o.push(`</g><g id="Swarm">`);
+    for (const p of S.particles) {
+      if (p.a < 0.03) continue;
+      const [r, g, b] = S.lut[p.k];
+      o.push(`<circle cx="${f(cx + p.x * R)}" cy="${f(cy + p.y * R)}" r="${f(size / 650)}" fill="rgb(${r},${g},${b})" opacity="${p.a.toFixed(2)}"/>`);
+    }
+    o.push(`</g><g id="Labels" font-family="Helvetica, Arial, sans-serif" font-size="${f(size / 46)}" font-weight="700">`);
+    S.cats.forEach((c, i) => {
+      const a = i * S.SEG, x = cx + (R + size * 0.045) * Math.sin(a), y = cy - (R + size * 0.045) * Math.cos(a);
+      const anchor = Math.abs(Math.sin(a)) < 0.2 ? 'middle' : Math.sin(a) > 0 ? 'start' : 'end';
+      const [r, g, b] = S.lut[Math.round(a / S.bw) % S.AB];
+      o.push(`<text x="${f(x)}" y="${f(y + 6)}" text-anchor="${anchor}" fill="rgb(${r},${g},${b})">${c.name}</text>`);
+    });
+    o.push(`</g></svg>`);
+    return o.join('\n');
+  }
+
+  return { CATS, SCENES, create, createStream, toSVG, mulberry32 };
+})();
+if (typeof module !== 'undefined') module.exports = NebulaSim;
+
+</script>
+<script>
+{
+const S = NebulaSim.create();
+const stream = NebulaSim.createStream(S);
+S.setParticleCount(6000);
+const $ = id => document.getElementById(id);
+const fig = $('fig'), base = $('base'), heat = $('heat'), sw = $('swarm');
+const bctx = base.getContext('2d'), hctx = heat.getContext('2d'), sctx = sw.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = 0, dpr = 1, R = 0, cx = 0, cy = 0, paused = false, trail = 0.55;
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const axisCol = i => S.lut[Math.round(i * S.SEG / S.bw) % S.AB];
+
+function drawBase() {
+  bctx.clearRect(0, 0, W, W);
+  bctx.lineWidth = dpr;
+  for (const q of [0.25, 0.5, 0.75, 1]) {
+    bctx.strokeStyle = `rgba(138,147,184,${q === 1 ? 0.35 : 0.14})`;
+    bctx.beginPath(); bctx.arc(cx, cy, R * q, 0, Math.PI * 2); bctx.stroke();
+  }
+  bctx.font = `${11 * dpr}px Manrope, sans-serif`; bctx.fillStyle = 'rgba(138,147,184,0.7)';
+  for (const q of [0.25, 0.5, 0.75, 1]) bctx.fillText(`${q * 100}%`, cx + 5 * dpr, cy - R * q - 4 * dpr);
+  bctx.font = `700 ${Math.max(12, W / dpr / 46) * dpr}px Manrope, sans-serif`;
+  S.cats.forEach((c, i) => {
+    const a = i * S.SEG, sx = Math.sin(a), sy = -Math.cos(a);
+    bctx.strokeStyle = rgb(axisCol(i)); bctx.globalAlpha = 0.28;
+    bctx.beginPath(); bctx.moveTo(cx, cy); bctx.lineTo(cx + sx * R, cy + sy * R); bctx.stroke();
+    bctx.globalAlpha = 1; bctx.fillStyle = rgb(axisCol(i));
+    bctx.textAlign = Math.abs(sx) < 0.2 ? 'center' : sx > 0 ? 'left' : 'right';
+    bctx.textBaseline = Math.abs(sy) < 0.2 ? 'middle' : sy > 0 ? 'top' : 'bottom';
+    const L = R + 14 * dpr; bctx.fillText(c.name, cx + sx * L, cy + sy * L);
+  });
+}
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = Math.round(fig.clientWidth * dpr);
+  for (const c of [base, heat, sw]) { c.width = W; c.height = W; }
+  cx = cy = W / 2; R = W * 0.40;
+  drawBase();
+}
+const ro = new ResizeObserver(resize); ro.observe(fig);
+
+// optional density map (what the flock is sampling)
+const HM = 220; const himg = new ImageData(HM, HM); const hcan = document.createElement('canvas'); hcan.width = hcan.height = HM;
+function drawHeat() {
+  hctx.clearRect(0, 0, W, W);
+  if (!$('heatOn').checked) return;
+  const d = himg.data, half = HM / 2, rr = HM * 0.40;
+  for (let y = 0; y < HM; y++) for (let x = 0; x < HM; x++) {
+    const dx = (x - half) / rr, dy = (y - half) / rr, rho = Math.hypot(dx, dy), k = (y * HM + x) * 4;
+    if (rho >= 1) { d[k + 3] = 0; continue; }
+    let th = Math.atan2(dx, -dy); if (th < 0) th += Math.PI * 2;
+    const b = Math.round(th / S.bw) % S.AB, a = S.alpha[b * S.RB + Math.floor(rho * S.RB)], c = S.lut[b];
+    d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = a * 120;
+  }
+  hcan.getContext('2d').putImageData(himg, 0, 0);
+  hctx.imageSmoothingEnabled = true; hctx.drawImage(hcan, 0, 0, W, W);
+}
+
+// particles, bucketed by colour and alpha to keep draw calls low
+function drawSwarm() {
+  sctx.globalCompositeOperation = 'destination-out';
+  sctx.fillStyle = `rgba(0,0,0,${1 - trail})`; sctx.fillRect(0, 0, W, W);
+  sctx.globalCompositeOperation = 'source-over';
+  const buckets = new Map(), s = 1.7 * dpr;
+  for (const p of S.particles) {
+    if (p.a < 0.03) continue;
+    const key = (p.k >> 2) * 4 + Math.min(3, Math.floor(p.a * 4));
+    let arr = buckets.get(key); if (!arr) buckets.set(key, arr = []);
+    arr.push(cx + p.x * R - s / 2, cy + p.y * R - s / 2);
+  }
+  for (const [key, arr] of buckets) {
+    sctx.fillStyle = rgb(S.lut[(key >> 2) << 2]); sctx.globalAlpha = 0.25 + (key & 3) * 0.25;
+    for (let i = 0; i < arr.length; i += 2) sctx.fillRect(arr[i], arr[i + 1], s, s);
+  }
+  sctx.globalAlpha = 1;
+}
+
+// feed
+const pct = v => `${Math.round(v * 100)}%`;
+function drawFeed() {
+  $('feed').innerHTML = stream.recent.map(d => `<li><span class="chip" style="background:${rgb(axisCol(d.c))}"></span><span>${S.cats[d.c].name}</span><span class="num">${pct(d.p)}</span><span class="num">± ${pct(d.s)}</span></li>`).join('');
+}
+
+// scenes
+const scenes = [{ id: 'auto', label: 'Auto: cycle through scenes' }, ...NebulaSim.SCENES];
+$('scenes').innerHTML = scenes.map(s => `<button data-id="${s.id}" aria-pressed="false">${s.label}</button>`).join('');
+function markScene() {
+  for (const b of $('scenes').children) b.setAttribute('aria-pressed', String(stream.auto ? b.dataset.id === 'auto' : b.dataset.id === stream.scene.id));
+}
+$('scenes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.id === 'auto') { stream.auto = true; stream.setScene('yr'); }
+  else { stream.auto = false; stream.setScene(b.dataset.id); }
+  markScene();
+});
+markScene();
+
+// controls
+const bind = (id, fmt, apply) => { const el = $(id), out = $('o-' + id.replace('swarmAmt', 'swarm')); const f = () => { apply(+el.value); out.textContent = fmt(+el.value); }; el.addEventListener('input', f); f(); };
+bind('half', v => `${v.toFixed(1)} s`, v => S.params.halfLife = v);
+bind('rate', v => `${v}/s`, v => stream.rate = v);
+bind('weight', v => pct(v), v => S.params.weight = v);
+bind('count', v => v.toLocaleString(), v => S.setParticleCount(v));
+bind('swarmAmt', v => pct(v), v => S.params.swarm = reduced ? v * 0.3 : v);
+bind('trail', v => pct(v), v => trail = v);
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; });
+$('clear').addEventListener('click', () => { S.field.fill(0); stream.recent.length = 0; });
+$('dl') && $('dl').addEventListener('click', () => {
+  const blob = new Blob([NebulaSim.toSVG(S, 1000)], { type: 'image/svg+xml' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'nebula_swarm_frame.svg'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(NebulaSim.toSVG(S, 1000)); $('copyNote').textContent = 'Copied. Paste into a text file saved as .svg, or straight into Illustrator.'; }
+  catch { $('copyNote').textContent = 'Copy was blocked by the browser here.'; }
+});
+
+let last = performance.now(), feedT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused && W) {
+    stream.tick(dt); S.step(dt);
+    drawSwarm(); drawHeat();
+    feedT += dt; if (feedT > 0.25) { feedT = 0; drawFeed(); }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
