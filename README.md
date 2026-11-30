@@ -12,7 +12,7 @@ This repo contains the HTML/Javascript only, open-source version of an [Ōkami F
 ---
 ## Inspiration
 
-This data visualization was inspired by mesmerizing [murmurations of starlings flocks](https://www.nationalgeographic.com/animals/article/starling-murmuration-swarm-video) and the basic color wheel. Each category is assigned a base color - opposite colors are complimentary while adjacent colors are complimentary.
+This data visualization was inspired by mesmerizing [murmurations of starlings flocks](https://www.nationalgeographic.com/photography/article/starling-birds-flock-cloud) and the basic color wheel. Each category is assigned a base color - opposite colors are complimentary while adjacent colors are complimentary.
 
 <div align="center"> <img src="color-wheel.png" width="451"> </div>
 
