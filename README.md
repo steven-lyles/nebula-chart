@@ -1,10 +1,22 @@
-# Nebula Chart 🌌
+# Nebula Chart Murmuration
 
-**A live radial chart that shows a stream of classification results as a flock of colored particles, like a murmuration of starlings.**
+**A live radial chart that shows a stream of classification results as a flock of colored particles.**
 
-![Nebula chart cycling through simulated video scenes](nebula_swarm_auto.gif)
+<div align="center"> <img src="nebula_swarm_auto.gif" width="525"> </div>
+
 
 Confident, consistent detections pull the flock into tight, bright spikes. Uncertain ones spread it into faint, broad fans. Old results fade, so the shape always reflects what the model is seeing *right now*.
+
+This repo contains the HTML/Javascript only, open-source version of an [Ōkami Forge](https://github.com/Okami-Forge) cross-platform data visualization widget.
+
+---
+## Inspiration
+
+This data visualization was inspired by mesmerizing [murmurations of starlings flocks](https://www.nationalgeographic.com/animals/article/starling-murmuration-swarm-video) and the basic color wheel. Each category is assigned a base color - opposite colors are complimentary while adjacent colors are complimentary.
+
+<div align="center"> <img src="color-wheel.png" width="451"> </div>
+
+The data moves and clusters just like the starlings but is color coded around the categories of interest. This could be useful to visualize things like how well an object detection model performs on a live video stream.
 
 ---
 
@@ -44,14 +56,12 @@ detections ──► wedges ──► density field ──► particle flock ─
 4. **Particles are distributed by the field.** Each of the ~6,000 particles keeps a fixed pair of random numbers that map to a spot in the field. When the field changes, the same pair maps to a new spot, so the **whole flock flows smoothly** to the new shape instead of particles jumping around.
 5. **A shared swirl makes it a murmuration.** Particles spring toward their spots while a gentle shared swirl nudges neighbors together, which creates the rippling flock motion. Each particle takes the color of the part of the chart it is flying over, and fades when it crosses empty space.
 
-The wedge geometry, stacking math and flock sampling are documented in detail in [`nebula_murmuration_spec.md`](nebula_murmuration_spec.md).
-
 ## Try it
 
 No build step and no server needed:
 
 ```bash
-git clone <this repo>
+git clone https://github.com/steven-lyles/nebula-chart.git
 open nebula_swarm_standalone.html     # or double-click it
 ```
 
@@ -104,13 +114,12 @@ node export_frame.js yr 6 frame.svg     # scene id, seconds to simulate, output 
 
 ## Repository contents
 
-| File | What it is |
-|---|---|
-| `nebula_swarm_standalone.html` | Interactive prototype; open it in any browser |
-| `sim.js` | Simulation core: field, stacking, decay, flock, simulated stream, SVG export |
-| `export_frame.js` | Command-line script that renders a still SVG frame |
-| `nebula_murmuration_spec.md` | Full implementation spec (geometry, math, rendering, API, open questions) |
-| `nebula_swarm_auto.gif` / `.mp4` | Recording of the automatic scene cycle |
+| File                             | What it is                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `nebula_swarm_standalone.html`   | Interactive prototype; open it in any browser                                |
+| `sim.js`                         | Simulation core: field, stacking, decay, flock, simulated stream, SVG export |
+| `export_frame.js`                | Command-line script that renders a still SVG frame                           |
+| `nebula_swarm_auto.gif` / `.mp4` | Recording of the automatic scene cycle                                       |
 
 ## Design history
 
@@ -123,7 +132,7 @@ The chart went through several versions before this one. They are recorded here 
 5. **Filled polygon with opacity showing spread:** readable, but too rigid for continuous streaming data.
 6. **Per-detection wedges → density field → particle flock:** the current design. ✅
 
-## Roadmap / open questions
+## Full Feature Roadmap for Professional Version
 
 - [ ] **Show volume:** the flock size is fixed, so the chart shows *where* detections fall but not *how many*. Scale brightness or particle count with total activity?
 - [ ] **Saturation:** at high detection rates, spikes fill to full density and stay bright after their data has mostly faded. Cap the stacked count, or use a non-linear fade?
@@ -134,4 +143,6 @@ The chart went through several versions before this one. They are recorded here 
 
 ## License
 
-_TBD: add a license before sharing publicly (MIT is a common choice for this kind of project)._
+MIT
+
+<div align="center"> <img src="steven-lyles-ventures-footer-900-1.png" width="225"> </div>
