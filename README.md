@@ -16,6 +16,7 @@ This data visualization was inspired by mesmerizing [murmurations of starlings f
 
 <div align="center"> <img src="color-wheel.png" width="451"> </div>
 
+
 The data moves and clusters just like the starlings but is color coded around the categories of interest. This could be useful to visualize things like how well an object detection model performs on a live video stream.
 
 ---
